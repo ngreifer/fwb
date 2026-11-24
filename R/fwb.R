@@ -79,7 +79,7 @@
 #'
 #' To speed up evaluation, parallel processing can be enabled. One way to do so is to supply an argument to `cl`. This can be either an integer (not available on Windows), a `<cluster>` object created by \pkgfun{parallel}{makeCluster}, or the string `"future"` (combined with setting a parallelization scheme with \pkgfun{future}{plan}. Another general way is to use functionality in the \CRANpkg{futurize} package, which is compatible with \pkg{fwb}. See `vignette("futurize-81-fwb", package = "futurize")` for details.
 #'
-#' Parallel processing does not change the results: the same seed gives the same bootstrap replicates whatever `cl` is set to. See `vignette("fwb-rep")` for details.
+#' Parallel processing does not change the results: the same seed gives the same bootstrap replicates whatever `cl` is set to, and leaves the random number generator in the same state once `fwb()` returns, so random numbers drawn after the call do not depend on `cl` either. The exception is when `simple = FALSE` and `statistic` draws random numbers of its own. The weights are unaffected, but those draws come from whichever stream is in effect where `statistic` is evaluated (the caller's stream when `cl = NULL`), so the bootstrap estimates can depend on `cl` and `verbose`, and the state of the generator afterward on `cl`. Setting `simple = TRUE` avoids this, as each replicate's draws then come from the stream reserved for that replicate. See `vignette("fwb-rep")` for details.
 #'
 #' When `cl` is a `<cluster>` object, \pkg{fwb} is attached on each worker so that the `w_*()` functions (e.g., [w_mean()], [w_std()]) can be used inside `statistic`. Other packages needed by `statistic` must be attached by the user, e.g., with \pkgfun{parallel}{clusterEvalQ}.
 #'
@@ -282,8 +282,11 @@ fwb <- function(data, statistic, R = 999, cluster = NULL, simple = NULL,
   #required of the caller. `simple = FALSE` draws the whole matrix here in the parent,
   #so it needs nothing from the backend either.
   #
-  #`future.seed = TRUE` is still passed so that `future.apply` does not warn about a
-  #future touching the RNG; whatever seed it installs is overwritten before any draw.
+  #`future.seed = TRUE` is still passed. With `simple = TRUE`, it only keeps
+  #`future.apply` from warning about a future touching the RNG, since the seed it
+  #installs is overwritten before any draw. With `simple = FALSE`, a `statistic` that
+  #draws random numbers draws from the seed it installs, so it is needed for those draws
+  #to be sound on the workers.
   future.seed <- NULL
   if (identical(cl, "future")) {
     future.seed <- TRUE
@@ -401,6 +404,13 @@ fwb <- function(data, statistic, R = 999, cluster = NULL, simple = NULL,
   #RNG kind. Restoring afterwards leaves the caller's kind and stream where
   #`make_stream_seeds()` left them -- one draw on from where they started, so successive
   #calls to `fwb()` use different streams.
+  #
+  #With `simple = FALSE` it matters only for a `future` backend. `future.apply` derives
+  #its per-element seeds by advancing the caller's stream, a step that `cl = NULL` never
+  #takes, and it does so even under `plan(sequential)`. The weights are already drawn,
+  #so restoring the stream to just after that draw leaves it where `cl = NULL` leaves
+  #it. Everywhere else the stream is left alone, so a `statistic` that draws random
+  #numbers in the parent advances it, as it does in `boot::boot()`.
   run <- function() {
     if (is_not_null(future.seed))
       do.call("rbind", pbapply::pblapply(seq_len(R), FUN, cl = cl,
@@ -410,7 +420,7 @@ fwb <- function(data, statistic, R = 999, cluster = NULL, simple = NULL,
   }
 
   t <- {
-    if (simple) with_seed_preserved(run())
+    if (simple || is_not_null(future.seed)) with_seed_preserved(run())
     else run()
   }
 

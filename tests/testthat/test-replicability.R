@@ -250,6 +250,50 @@ test_that("`parallel::clusterSetRNGStream()` no longer affects the result", {
   expect_same_t(s2, s1)
 })
 
+test_that("`cl = \"future\"` leaves the caller's stream where `cl = NULL` does", {
+  skip_on_cran()
+
+  #`future.apply` derives its per-element seeds by advancing the caller's stream, even
+  #under `plan(sequential)`. With `simple = FALSE` the weights are already drawn by then,
+  #so before this was fixed the replicates matched but anything drawn after the call
+  #(including a second call to `fwb()`) depended on the backend. The default RNG kind
+  #is used on purpose, since that is what most callers have.
+  d <- fwb_test_df()
+
+  cases <- expand.grid(wtype = c("exp", "multinom"), simple = c(TRUE, FALSE),
+                       stringsAsFactors = FALSE)
+
+  run <- function(wtype, simple, cl = NULL) {
+    set.seed(123)
+    out <- fwb(d, lm_stat, R = 24L, wtype = wtype, simple = simple,
+               verbose = FALSE, cl = cl)
+
+    list(out = out, after = stats::runif(3L))
+  }
+
+  ref <- Map(run, cases$wtype, cases$simple)
+
+  local_plan("sequential")
+
+  seq_future <- Map(run, cases$wtype, cases$simple, list("future"))
+
+  local_plan("multisession", workers = 2L)
+
+  skip_if_not(future::nbrOfWorkers() >= 2L, "no second worker available")
+
+  ms_future <- Map(run, cases$wtype, cases$simple, list("future"))
+
+  for (i in seq_len(nrow(cases))) {
+    info <- sprintf("wtype = %s, simple = %s", cases$wtype[i], cases$simple[i])
+
+    expect_same_t(seq_future[[i]][["out"]], ref[[i]][["out"]], info = info)
+    expect_same_t(ms_future[[i]][["out"]], ref[[i]][["out"]], info = info)
+
+    expect_identical(seq_future[[i]][["after"]], ref[[i]][["after"]], info = info)
+    expect_identical(ms_future[[i]][["after"]], ref[[i]][["after"]], info = info)
+  }
+})
+
 test_that("randomness in `statistic` does not disturb the weights", {
   skip_on_cran()
 

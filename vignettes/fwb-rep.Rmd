@@ -29,7 +29,7 @@ The bootstrap weights are a function of the state of the random number generator
 
 - the random number generator in effect (`RNGkind()`)
 
-- whether the function supplied to `statistic` draws random numbers of its own
+- whether the function supplied to `statistic` draws random numbers of its own (with one exception when `simple = FALSE`; see [A note on `statistic`](#statistic))
 
 An analysis is therefore reproducible on a machine with a different number of cores, or by a collaborator who prefers a different parallel backend, and switching from `cl = 2` to `cl = "future"` to inspect a slow bootstrap costs nothing. What does determine the results is the seed together with the arguments that define the bootstrap itself: `R`, `wtype`, `strata`, `cluster`, and `simple` (see [The `simple` argument](#simple)). The single exception is described in [Using *futurize*](#futurize).
 
@@ -105,6 +105,8 @@ See `vignette("progressify-81-fwb", package = "progressify")` for more details o
 
 ### A note on `statistic` {#statistic}
 
-`statistic` may draw random numbers, which no longer costs anything in reproducibility, because each replication's weights are drawn from a stream reserved in advance and cannot be shifted by what `statistic` did in an earlier replication. Its own draws are reproducible for the same reason.
+`statistic` may draw random numbers, which no longer costs anything in reproducibility, because each replication's weights are drawn from a stream reserved in advance and cannot be shifted by what `statistic` did in an earlier replication. With `simple = TRUE`, its own draws are reproducible for the same reason: they continue the stream reserved for that replication, so they do not depend on `cl` either.
+
+With `simple = FALSE`, the weights are all drawn before any replication runs, and `statistic` draws from whatever stream is in effect where it is evaluated. That is your session's stream when `cl` is unspecified and a stream supplied by the backend otherwise, so the bootstrap estimates can depend on `cl` and `verbose` even though the weights do not, and the state of the random number generator after `fwb()` returns can depend on `cl`. With some backends (e.g., an integer `cl` under the default `RNGkind()`), those draws are not reproducible at all. If `statistic` is random and its results must not depend on how the work is carried out, use `simple = TRUE`.
 
 Two things are still worth avoiding. Do not call `set.seed()` inside `statistic`, which would give every replication the same draws. And note that a `statistic` that parallelizes internally, on top of *fwb*'s own parallelization, may not be reproducible; that is a property of the nested code and not of `fwb()`.
