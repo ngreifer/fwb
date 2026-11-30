@@ -1,5 +1,16 @@
 # Changelog
 
+## *fwb* (development version)
+
+- Fixed a bug in
+  [`fwb()`](https://ngreifer.github.io/fwb/reference/fwb.md) in which
+  setting `cl = "future"` with `simple = FALSE` (the default when
+  `wtype = "multinom"`) advanced the random number stream, so random
+  numbers drawn after the call (including the replicates of a later call
+  to [`fwb()`](https://ngreifer.github.io/fwb/reference/fwb.md))
+  differed from those drawn after a call with `cl = NULL`. The bootstrap
+  estimates themselves were not affected.
+
 ## *fwb* 1.0.0
 
 CRAN release: 2026-10-14

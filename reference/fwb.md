@@ -362,7 +362,16 @@ is compatible with fwb. See
 for details.
 
 Parallel processing does not change the results: the same seed gives the
-same bootstrap replicates whatever `cl` is set to. See
+same bootstrap replicates whatever `cl` is set to, and leaves the random
+number generator in the same state once `fwb()` returns, so random
+numbers drawn after the call do not depend on `cl` either. The exception
+is when `simple = FALSE` and `statistic` draws random numbers of its
+own. The weights are unaffected, but those draws come from whichever
+stream is in effect where `statistic` is evaluated (the caller's stream
+when `cl = NULL`), so the bootstrap estimates can depend on `cl` and
+`verbose`, and the state of the generator afterward on `cl`. Setting
+`simple = TRUE` avoids this, as each replicate's draws then come from
+the stream reserved for that replicate. See
 [`vignette("fwb-rep")`](https://ngreifer.github.io/fwb/articles/fwb-rep.md)
 for details.
 

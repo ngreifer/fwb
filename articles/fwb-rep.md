@@ -45,7 +45,8 @@ of the following changes your results:
   ([`RNGkind()`](https://rdrr.io/r/base/Random.html))
 
 - whether the function supplied to `statistic` draws random numbers of
-  its own
+  its own (with one exception when `simple = FALSE`; see [A note on
+  `statistic`](#statistic))
 
 An analysis is therefore reproducible on a machine with a different
 number of cores, or by a collaborator who prefers a different parallel
@@ -237,8 +238,21 @@ for more details on using *progressify* with *fwb*.
 `statistic` may draw random numbers, which no longer costs anything in
 reproducibility, because each replication’s weights are drawn from a
 stream reserved in advance and cannot be shifted by what `statistic` did
-in an earlier replication. Its own draws are reproducible for the same
-reason.
+in an earlier replication. With `simple = TRUE`, its own draws are
+reproducible for the same reason: they continue the stream reserved for
+that replication, so they do not depend on `cl` either.
+
+With `simple = FALSE`, the weights are all drawn before any replication
+runs, and `statistic` draws from whatever stream is in effect where it
+is evaluated. That is your session’s stream when `cl` is unspecified and
+a stream supplied by the backend otherwise, so the bootstrap estimates
+can depend on `cl` and `verbose` even though the weights do not, and the
+state of the random number generator after
+[`fwb()`](https://ngreifer.github.io/fwb/reference/fwb.md) returns can
+depend on `cl`. With some backends (e.g., an integer `cl` under the
+default [`RNGkind()`](https://rdrr.io/r/base/Random.html)), those draws
+are not reproducible at all. If `statistic` is random and its results
+must not depend on how the work is carried out, use `simple = TRUE`.
 
 Two things are still worth avoiding. Do not call
 [`set.seed()`](https://rdrr.io/r/base/Random.html) inside `statistic`,
