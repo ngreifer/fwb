@@ -1,5 +1,5 @@
 test_that("cluster moments reuse the fitted basis and weight order", {
-  skip_if_not_installed("XtX", "0.0.1.6")
+  skip_if_not_installed("XtX")
   set.seed(178)
   d <- data.frame(x = rnorm(600), y = rnorm(600), w = runif(600),
                   f = factor(sample(letters[1:4], 600, TRUE)))
@@ -18,7 +18,7 @@ test_that("cluster moments reuse the fitted basis and weight order", {
 })
 
 test_that("a lost factor level uses QR for that draw without redrawing", {
-  skip_if_not_installed("XtX", "0.0.1.6")
+  skip_if_not_installed("XtX")
   set.seed(593)
   id <- rep(1:5, each = 40)
   d <- data.frame(y = rnorm(200), x = rnorm(200), f = factor(id == 1))
@@ -42,7 +42,7 @@ test_that("ill-conditioned normal equations fall back to QR", {
 })
 
 test_that("trained numeric bases work with and without a stored model frame", {
-  skip_if_not_installed("XtX", "0.0.1.6")
+  skip_if_not_installed("XtX")
   set.seed(120)
   d <- data.frame(x = rnorm(300), y = rnorm(300))
   id <- rep(1:6, 50)
