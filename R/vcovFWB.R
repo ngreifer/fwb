@@ -19,7 +19,9 @@
 #' @details
 #' `vcovFWB()` functions like other `vcov()`-like functions, such as those in the \pkg{sandwich} package, in particular, \pkgfun{sandwich}{vcovBS}, which implements the traditional bootstrap (and a few other bootstrap varieties for linear models). Sets of weights are generated as described in the documentation for [fwb()], and the supplied model is re-fit using those weights. When the fitted model already has weights, these are multiplied by the bootstrap weights.
 #'
-#' For `lm` objects, the model is re-fit using [.lm.fit()] for speed, and, similarly, `glm` objects are re-fit using [glm.fit()] (or whichever fitting method was originally used). For other objects, [update()] is used to populate the weights and re-fit the model (this assumes the fitting function accepts non-integer case weights through a `weights` argument). If a model accepts weights in some other way, [fwb()] should be used instead; `vcovFWB()` is inherently limited in its ability to handle all possible models. It is important that the original model was not fit using frequency weights (i.e., weights that allow one row of data to represent multiple full, identical, individual units) unless clustering is used.
+#' For plain `lm` objects, clustered bootstraps can reuse weighted crossproducts of the fitted design and offset-adjusted response within clusters when the optional package \pkg{XtX} is installed. The grouped table must have no more entries than the augmented design. This optimization uses normal equations, so estimates may differ by rounding. Unavailable, singular or poorly conditioned systems use the original [.lm.fit()] QR refit with the same bootstrap weights.
+#'
+#' For other linear model refits the package uses [.lm.fit()]. Similarly, `glm` objects are re-fit using [glm.fit()] (or whichever fitting method was originally used). For other objects, [update()] is used to populate the weights and re-fit the model (this assumes the fitting function accepts non-integer case weights through a `weights` argument). If a model accepts weights in some other way, [fwb()] should be used instead; `vcovFWB()` is inherently limited in its ability to handle all possible models. It is important that the original model was not fit using frequency weights (i.e., weights that allow one row of data to represent multiple full, identical, individual units) unless clustering is used.
 #'
 #' See \pkgfun{sandwich}{vcovBS} and \pkgfun{sandwich}{vcovCL} for more information on clustering covariance matrices, and see [fwb()] for more information on how clusters work with the fractional weighted bootstrap. When clusters are specified, each cluster is given a bootstrap weight, and all members of the cluster are given that weight; estimation then proceeds as normal. By default, when `cluster` is unspecified, each unit is considered its own cluster.
 #'
@@ -428,10 +430,15 @@ make.bootfit <- function(fit, cli, start, drop0, gen_weights, .coef, .env, seeds
     w0 <- weights(fit) %or% 1
 
     p_x <- ncol(x)
+    G <- if (fit$rank == p_x) cluster_gram(x, y, w0, cluster_numeric, nc)
 
     bootfit <- function(j, ...) {
       #Generate cluster weights, assign to units
       cluster_w <- drop(gen_weights_j(j))
+      if (!is.null(G)) {
+        b <- cluster_coef(G, cluster_w, p_x)
+        if (!is.null(b)) return(b)
+      }
       .wi <- cluster_w[cluster_numeric]
 
       .wi <- .wi * w0
