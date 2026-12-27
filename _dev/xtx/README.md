@@ -1,14 +1,15 @@
 # Clustered linear bootstrap with XtX
 
 This branch changes the plain `lm` refit in `vcovFWB()`. For a fixed model
-matrix X and offset-adjusted response y, compute the weighted crossproduct
-of [X, y] once per cluster, including prior weights. Each replicate combines
+matrix X and offset-adjusted response y, compute X'WX and X'Wy once per
+cluster, including prior weights. XtX uses the fitted model frame to preserve
+factor structure. The QR fallback reuses the validation matrix. Each replicate combines
 those matrices with its existing cluster weights and solves for the
 coefficients by Cholesky. This works for numeric columns, contrasts and
 interactions. The simulation, parallel dispatch and covariance calculation
 are unchanged. Ordinary `fwb()` callbacks and GLMs are unaffected.
 
-For p coefficients and G clusters the table alone needs 8 G (p+1)^2 bytes.
+For p coefficients and G clusters the table alone needs 8 G p (p+1) bytes.
 The branch skips it if it has more entries than the n by (p+1) input.
 This is a storage rule, not a guarantee of a speedup. The original QR path
 also handles unsupported fits and originally rank-deficient designs. A failed
@@ -20,7 +21,7 @@ check is a safeguard, not a proof of numerical equivalence for all data.
 
 ## Measurements
 
-Upstream fwb e202fce vs this branch, XtX 0.0.1.6, R 4.5.3, Linux, one thread.
+Upstream fwb e202fce vs the initial PR revision a793cd8 (before factor reuse), XtX 0.0.1.6, R 4.5.3, Linux, one thread.
 All models have 20,000 rows, positive prior weights and balanced clusters.
 All cases used exponential bootstrap weights except the rare-level case,
 which used multinomial draws. Times include preparation, RNG and covariance.
@@ -49,7 +50,7 @@ overlapped unrelated test activity, so use the primary run for timing.
 
 ## Reproduce
 
-Install upstream e202fce and this branch into separate R libraries. Make
+Install upstream e202fce and revision a793cd8 into separate R libraries. Make
 XtX available to the branch via the normal library search path. From the
 repository root on Linux, run
 

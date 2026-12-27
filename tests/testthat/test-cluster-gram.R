@@ -8,13 +8,13 @@ test_that("cluster moments reuse the fitted basis and weight order", {
           contrasts = list(f = "contr.sum"))
   X <- model.matrix(m)
   y <- d$y - m$offset
-  G <- fwb:::cluster_gram(X, y, d$w, id, 10L)
-  expect_equal(dim(G), c((ncol(X) + 1)^2, 10))
+  G <- fwb:::cluster_gram(m, X, y, d$w, id, 10L)
+  expect_equal(dim(G), c(ncol(X) * (ncol(X) + 1), 10))
   for (u in list(rexp(10), sample(0:3, 10, TRUE))) {
     want <- lm.wfit(X, y, d$w * u[id])$coefficients
     expect_equal(fwb:::cluster_coef(G, u, ncol(X)), unname(want), tolerance = 1e-9)
   }
-  expect_null(fwb:::cluster_gram(X, y, 1, seq_len(nrow(X)), nrow(X)))
+  expect_null(fwb:::cluster_gram(m, X, y, 1, seq_len(nrow(X)), nrow(X)))
 })
 
 test_that("a lost factor level uses QR for that draw without redrawing", {
@@ -38,5 +38,21 @@ test_that("a lost factor level uses QR for that draw without redrawing", {
 
 test_that("ill-conditioned normal equations fall back to QR", {
   A <- diag(c(1, 1e-12, 1))
-  expect_null(fwb:::cluster_coef(matrix(A, 9, 1), 1, 2L))
+  expect_null(fwb:::cluster_coef(matrix(A[1:2, ], 6, 1), 1, 2L))
+})
+
+test_that("trained numeric bases work with and without a stored model frame", {
+  skip_if_not_installed("XtX", "0.0.1.6")
+  set.seed(120)
+  d <- data.frame(x = rnorm(300), y = rnorm(300))
+  id <- rep(1:6, 50)
+  u <- rexp(6)
+  for (store in c(TRUE, FALSE)) {
+    fit <- lm(y ~ poly(x, 3), d, model = store, x = TRUE)
+    X <- model.matrix(fit)
+    G <- fwb:::cluster_gram(fit, X, d$y, 1, id, 6L)
+    expect_false(is.null(G))
+    want <- lm.wfit(X, d$y, u[id])$coefficients
+    expect_equal(fwb:::cluster_coef(G, u, ncol(X)), unname(want), tolerance = 1e-9)
+  }
 })

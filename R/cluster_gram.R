@@ -1,9 +1,8 @@
-# Columns of the result are vec([X,y]' W_g [X,y]) in cluster code order.
-# Use the actual fitted matrix to preserve contrasts and transformed terms.
-cluster_gram <- function(x, y, w, id, nc) {
-  q <- ncol(x) + 1L
+# Each column stacks vec(X' W_g X) and X' W_g y in cluster code order.
+cluster_gram <- function(fit, x, y, w, id, nc) {
+  p <- ncol(x)
   # Keep the table no larger than the augmented observations it replaces.
-  if (q < 2L || as.double(q) * nc > nrow(x) ||
+  if (p < 1L || as.double(p) * nc > nrow(x) ||
       length(y) != nrow(x) || !is.null(dim(y)) ||
       !(length(w) %in% c(1L, nrow(x))) ||
       !requireNamespace("XtX", quietly = TRUE)) {
@@ -12,11 +11,19 @@ cluster_gram <- function(x, y, w, id, nc) {
 
   # Older XtX versions or unsupported layouts can still use the QR path.
   tryCatch({
-    z <- XtX::design_matrix(unname(cbind(x, y)))
-    G <- crossprod(z, by = id, weights = rep_len(w, nrow(x)))
-    if (!identical(dim(G), c(q, q, nc)) || !all(is.finite(G))) return(NULL)
-    dim(G) <- c(q * q, nc)
-    G
+    # Use the fitted basis, including trained transforms and factor contrasts.
+    # Without a stored model frame, reuse the matrix from the validation refit.
+    z <- if (is.null(fit$model)) XtX::design_matrix(unname(x)) else XtX::design_matrix(fit)
+    if (!identical(dim(z), dim(x)) ||
+        (!is.null(fit$model) && !identical(colnames(z), colnames(x)))) return(NULL)
+
+    w <- rep_len(w, nrow(x))
+    G <- crossprod(z, by = id, weights = w)
+    h <- XtX::design_statistic(z, by = id, weights = w * y)
+    if (!identical(dim(G), c(p, p, nc)) || !identical(dim(h), c(nc, p)) ||
+        !all(is.finite(G)) || !all(is.finite(h))) return(NULL)
+    dim(G) <- c(p * p, nc)
+    rbind(G, t(h))
   }, error = function(e) NULL)
 }
 
@@ -25,7 +32,7 @@ cluster_gram <- function(x, y, w, id, nc) {
 # this draw, including its NA and coefficient-order conventions.
 cluster_coef <- function(G, u, p) {
   A <- G %*% u
-  dim(A) <- c(p + 1L, p + 1L)
+  dim(A) <- c(p, p + 1L)
   j <- seq_len(p)
   R <- tryCatch(chol(A[j, j, drop = FALSE]), error = function(e) NULL)
   if (is.null(R)) return(NULL)
