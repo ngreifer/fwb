@@ -422,16 +422,21 @@ make.bootfit <- function(fit, cli, start, drop0, gen_weights, .coef, .env, seeds
 
   if (!special_coef && identical(class(fit), "lm")) {
     mf <- model.frame(fit)
-    x <- model.matrix(fit)
+    x <- mm0
     y <- model.response(mf) - (fit$offset %or% 0)
 
     w0 <- weights(fit) %or% 1
 
     p_x <- ncol(x)
+    G <- if (fit$rank == p_x) cluster_gram(fit, x, y, w0, cluster_numeric, nc)
 
     bootfit <- function(j, ...) {
       #Generate cluster weights, assign to units
       cluster_w <- drop(gen_weights_j(j))
+      if (!is.null(G)) {
+        b <- cluster_coef(G, cluster_w, p_x)
+        if (!is.null(b)) return(b)
+      }
       .wi <- cluster_w[cluster_numeric]
 
       .wi <- .wi * w0

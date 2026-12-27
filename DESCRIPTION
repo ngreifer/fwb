@@ -19,7 +19,9 @@ Imports:
     graphics,
     stats,
     utils
+Remotes: vincentarelbundock/XtX/r
 Suggests:
+    XtX (>= 0.0.1.6),
     survival,
     cobalt,
     boot (>= 1.3-31),
